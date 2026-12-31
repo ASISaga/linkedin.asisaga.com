@@ -5,7 +5,6 @@ Azure Functions entry point for the LinkedIn MCP Server.
 Deployment target: Azure Functions **Flexible Consumption** plan
   - Scale-to-zero when idle; instances wake on trigger activity.
   - HTTP trigger  : synchronous MCP requests (standard JSON-RPC over HTTP).
-  - Service Bus trigger: asynchronous MCP tool execution from a queue.
 
 Architecture layers
 -------------------
@@ -18,8 +17,6 @@ Environment variables expected
   LINKEDIN_CLIENT_ID          LinkedIn OAuth app client ID
   LINKEDIN_CLIENT_SECRET       LinkedIn OAuth app client secret
   LINKEDIN_ACCESS_TOKEN        (optional) pre-issued access token
-  SERVICE_BUS_CONNECTION_STRING  Azure Service Bus namespace connection string
-  SERVICE_BUS_QUEUE_NAME         Queue name for async MCP requests (default: mcp-requests)
   APPLICATIONINSIGHTS_CONNECTION_STRING  App Insights telemetry
 """
 
@@ -35,7 +32,6 @@ import azure.functions as func
 # Force non-interactive mode before any package imports that read config
 os.environ.setdefault("LINKEDIN_MCP_NON_INTERACTIVE", "1")
 
-from linkedin_mcp_server.config import get_config  # noqa: E402  (after env setup)
 from linkedin_mcp_server.logging_config import configure_logging  # noqa: E402
 from linkedin_mcp_server.server import create_linkedin_mcp_server  # noqa: E402
 
@@ -57,8 +53,9 @@ def _get_server():
     """Return the MCP server, initialising it on first call (lazy singleton)."""
     global _mcp_server
     if _mcp_server is None:
-        config = get_config()
-        configure_logging(config.server.log_level, json_format=True)
+        configure_logging(
+            os.getenv("LINKEDIN_MCP_LOG_LEVEL", "WARNING"), json_format=True
+        )
         _mcp_server = create_linkedin_mcp_server()
         logging.info("MCP server initialised for Azure Functions Flex Consumption")
     return _mcp_server
@@ -106,7 +103,7 @@ async def _dispatch(body: str) -> Dict[str, Any]:
             result = {}
 
         elif method == "tools/list":
-            tools = server.list_tools()
+            tools = (await server.get_tools()).values()
             result = {
                 "tools": [
                     {
@@ -132,24 +129,12 @@ async def _dispatch(body: str) -> Dict[str, Any]:
             # If FastMCP adds a public `mcp.call_tool(name, args)` method in
             # a future release, replace this call accordingly.
             call_result = await server._tool_manager.call_tool(tool_name, arguments)
-            # Normalise to MCP content list
-            if isinstance(call_result, list):
-                content = [
-                    c.model_dump()
-                    if hasattr(c, "model_dump")
-                    else {"type": "text", "text": str(c)}
-                    for c in call_result
-                ]
-            else:
-                content = [
-                    {
-                        "type": "text",
-                        "text": json.dumps(call_result)
-                        if not isinstance(call_result, str)
-                        else call_result,
-                    }
-                ]
-            result = {"content": content, "isError": False}
+            result = {
+                "content": [c.model_dump(mode="json") for c in call_result.content],
+                "isError": False,
+            }
+            if call_result.structured_content is not None:
+                result["structuredContent"] = call_result.structured_content
 
         else:
             return _err(req_id, -32601, f"Method not found: {method}")
@@ -189,7 +174,7 @@ async def mcp_http(req: func.HttpRequest) -> func.HttpResponse:
     """
     if req.method == "GET":
         server = _get_server()
-        tools = server.list_tools()
+        tools = await server.get_tools()
         return func.HttpResponse(
             json.dumps(
                 {
@@ -226,55 +211,6 @@ async def mcp_http(req: func.HttpRequest) -> func.HttpResponse:
 
 
 # ---------------------------------------------------------------------------
-# Service Bus trigger  –  asynchronous MCP tool execution
-# Processes MCP JSON-RPC requests from the queue asynchronously.
-# The function wakes from scale-to-zero when messages arrive in the queue.
-# ---------------------------------------------------------------------------
-
-
-@app.function_name("mcp_service_bus")
-@app.service_bus_queue_trigger(
-    arg_name="msg",
-    queue_name="%SERVICE_BUS_QUEUE_NAME%",
-    connection="SERVICE_BUS_CONNECTION_STRING",
-)
-async def mcp_service_bus(msg: func.ServiceBusMessage) -> None:
-    """
-    Service Bus trigger: asynchronous MCP tool execution.
-
-    Receives MCP JSON-RPC requests from the ``SERVICE_BUS_QUEUE_NAME`` queue
-    and executes the requested tool.  Results are emitted as structured log
-    entries (Application Insights).  For request-reply scenarios, callers
-    should include a ``replyTo`` queue name in the message's
-    ``application_properties`` and poll that queue for results.
-    """
-    try:
-        body = msg.get_body().decode("utf-8")
-        logging.info(
-            "Service Bus: processing MCP request (body_length=%d, enqueue_count=%d)",
-            len(body),
-            msg.enqueue_count,
-        )
-
-        response_data = await _dispatch(body)
-
-        if "error" in response_data:
-            logging.error("Service Bus: MCP error – %s", response_data["error"])
-        else:
-            logging.info(
-                "Service Bus: MCP request completed (id=%s)", response_data.get("id")
-            )
-
-        # Emit structured result for downstream consumers / App Insights
-        logging.info("MCP_RESULT: %s", json.dumps(response_data))
-
-    except Exception as exc:
-        logging.error("Service Bus trigger unhandled error: %s", exc, exc_info=True)
-        # Re-raise so Azure Functions dead-letters the message after max retries
-        raise
-
-
-# ---------------------------------------------------------------------------
 # Health check  –  anonymous, lightweight
 # ---------------------------------------------------------------------------
 
@@ -289,7 +225,7 @@ async def health(req: func.HttpRequest) -> func.HttpResponse:
     """Health check endpoint (anonymous, no auth key required)."""
     try:
         server = _get_server()
-        tools = server.list_tools()
+        tools = await server.get_tools()
         return func.HttpResponse(
             json.dumps(
                 {

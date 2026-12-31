@@ -127,7 +127,6 @@ def deploy_infrastructure(
     Creates (if not present):
     - Resource group
     - Storage account + deployment blob container
-    - Service Bus namespace + queue
     - Log Analytics workspace + Application Insights
     - Function app (Flex Consumption plan)
 

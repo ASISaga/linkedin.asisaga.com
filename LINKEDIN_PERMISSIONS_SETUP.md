@@ -1,5 +1,13 @@
 # LinkedIn Developer API Setup and Permissions Guide
 
+> [!IMPORTANT]
+> The active fact source requires a separately provisioned active token with
+> **only** `r_organization_social`. Tokens with write or additional scopes, or
+> whose scopes cannot be introspected, are rejected. The MCP server does not
+> expose OAuth setup or posting tools. The other products and flows below are
+> historical and are not required for the fact source. LinkedIn approval and
+> organization access are necessary and can restrict competitor coverage.
+
 This document explains how to set up LinkedIn Developer permissions required for the LinkedIn MCP Server using the official LinkedIn API.
 
 ## Prerequisites

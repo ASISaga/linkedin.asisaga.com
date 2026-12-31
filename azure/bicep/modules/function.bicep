@@ -4,7 +4,6 @@
 // Key Flex Consumption characteristics provisioned here:
 //   - Scale-to-zero by default (0 idle instances, wake on trigger)
 //   - HTTP trigger wakes the app on incoming MCP requests
-//   - Service Bus trigger wakes the app on queue messages
 //   - System-assigned managed identity (principle of least privilege)
 //   - Deployment via blob-stored ZIP package (Flex Consumption requirement)
 //
@@ -34,24 +33,13 @@ param deploymentContainerUrl string
 @secure()
 param appInsightsConnectionString string
 
-@description('Service Bus connection string.')
-@secure()
-param serviceBusConnectionString string
-
-@description('Service Bus queue name.')
-param serviceBusQueueName string = 'mcp-requests'
-
 @description('Maximum concurrent function instances.')
 param maxInstances int = 100
 
 @description('Instance memory in MB (512 | 1024 | 2048 | 4096).')
 param instanceMemoryMb int = 2048
 
-@description(
-  'Concurrent HTTP requests per instance before scaling out. '
-  'Lower values (4-8) favour responsiveness; higher (16-32) favour throughput. '
-  'Default 16 balances MCP workloads that are primarily I/O-bound.'
-)
+@description('Concurrent HTTP requests per instance before scaling out.')
 param httpConcurrencyPerInstance int = 16
 
 @description('LinkedIn OAuth client ID.')
@@ -129,15 +117,6 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
         {
           name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
           value: appInsightsConnectionString
-        }
-        // --- Service Bus trigger ---
-        {
-          name: 'SERVICE_BUS_CONNECTION_STRING'
-          value: serviceBusConnectionString
-        }
-        {
-          name: 'SERVICE_BUS_QUEUE_NAME'
-          value: serviceBusQueueName
         }
         // --- LinkedIn OAuth ---
         {

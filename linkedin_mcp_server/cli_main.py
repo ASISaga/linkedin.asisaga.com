@@ -26,7 +26,7 @@ from linkedin_mcp_server.cli import (
 from linkedin_mcp_server.config import get_config
 from linkedin_mcp_server.exceptions import ConfigurationError
 from linkedin_mcp_server.logging_config import configure_logging
-from linkedin_mcp_server.server import create_mcp_server
+from linkedin_mcp_server.server import create_linkedin_mcp_server
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 
@@ -74,15 +74,13 @@ def check_oauth_configuration() -> None:
     """
     config = get_config()
 
-    # Check if we have either OAuth credentials or a direct access token
     has_oauth_creds = bool(config.linkedin.client_id and config.linkedin.client_secret)
     has_access_token = bool(config.linkedin.access_token)
 
-    if not has_oauth_creds and not has_access_token:
+    if not has_oauth_creds or not has_access_token:
         raise ConfigurationError(
-            "LinkedIn OAuth configuration is missing. You need either:\n"
-            "  1. OAuth credentials: LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET\n"
-            "  2. Direct access token: LINKEDIN_ACCESS_TOKEN\n"
+            "LinkedIn OAuth configuration is missing. You need:\n"
+            "  LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET, and LINKEDIN_ACCESS_TOKEN\n"
             "\nSee LINKEDIN_PERMISSIONS_SETUP.md for detailed setup instructions."
         )
 
@@ -112,7 +110,7 @@ def test_api_connection() -> None:
         else:
             logger.info("OAuth configured but not yet authenticated")
             print("⚠️ OAuth configured but authentication required")
-            print("💡 Use get_oauth_authorization_url tool to begin authentication")
+            print("💡 Provision a read-only token outside the server")
 
     except Exception as e:
         logger.warning(f"API connection test failed: {e}")
@@ -205,18 +203,18 @@ def main() -> None:
             print_claude_config()
 
         # Create and run the MCP server
-        mcp = create_mcp_server()
+        mcp = create_linkedin_mcp_server()
 
         # Start server
-        print(f"\n🚀 Running LinkedIn MCP server ({transport.upper()} mode)...")
-        print(
-            "📱 Available tools: OAuth authentication, profile access, company management"
-        )
+        if config.is_interactive:
+            print(f"\n🚀 Running LinkedIn MCP server ({transport.upper()} mode)...")
+            print("📱 Available tools: read-only organization follower facts")
 
         if transport == "streamable-http":
-            print(
-                f"📡 HTTP server available at http://{config.server.host}:{config.server.port}{config.server.path}"
-            )
+            if config.is_interactive:
+                print(
+                    f"📡 HTTP server available at http://{config.server.host}:{config.server.port}{config.server.path}"
+                )
             mcp.run(
                 transport=transport,
                 host=config.server.host,

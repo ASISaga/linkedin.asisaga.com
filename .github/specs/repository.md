@@ -1,139 +1,64 @@
-# BusinessInfinity Repository Specification
+# LinkedIn MCP Server Repository Specification
 
-**Version**: 1.0.0  
-**Status**: Active  
-**Last Updated**: 2026-03-07
+**Version**: 2.0.0
+**Status**: Active
+**Last Updated**: 2026-12-31
 
 ## Overview
 
-BusinessInfinity is a lean Azure Functions application that delegates all agent orchestration, Service Bus communication, authentication, and deployment scaffolding to the **`aos-client-sdk`**. The application contains only business logic — expressed as workflow functions decorated with `@app.workflow`.
+This repository hosts a read-only LinkedIn MCP fact source for the Boardroom
+ingest runner. It does not implement scheduling, fact mapping, event generation,
+or agent orchestration. The requirements are defined by
+[fact-source.md](fact-source.md).
 
-## Scope
+## Scope and implementation
 
-- Repository role in the AOS ecosystem
-- Technology stack and coding patterns
-- Testing and validation workflows
-- Key design principles for agents and contributors
+| Component | Current implementation |
+|---|---|
+| MCP server | `linkedin_mcp_server/server.py`, `mcp_platform/server.py`, FastMCP |
+| Market facts | `linkedin_mcp_server/tools/facts.py`: daily organization follower gains |
+| Credentials | `linkedin_mcp_server/linkedin_auth.py`: LinkedIn OAuth client and token introspection |
+| Hosting | CLI (`linkedin_mcp_server/cli_main.py`) and Azure Functions HTTP (`function_app.py`) |
+| Infrastructure | `azure/bicep/`: Functions, storage, and monitoring |
+| Validation | `tests/test_fact_source.py` (pytest), Ruff and pre-commit |
 
-## Repository Role
+The old tool modules remain in the tree but are **not registered** by the MCP
+server. The active server exposes only `get_organization_follower_facts`.
 
-| Concern | Owner |
-|---------|-------|
-| Business workflows (strategic review, market analysis, budget approval, etc.) | **BusinessInfinity** |
-| Azure Functions scaffolding, HTTP/Service Bus triggers, auth | `aos-client-sdk` |
-| Agent lifecycle, perpetual orchestration, messaging, storage, monitoring | AOS |
-| Agent catalog (C-suite agents, capabilities) | RealmOfAgents |
+## Requirement states
 
-BusinessInfinity **knows nothing about agent internals**. It calls `start_orchestration` / `submit_orchestration` and lets AOS handle the rest.
+| Requirement | State in this repository |
+|---|---|
+| LNK5-1 | Implemented for daily organic and paid follower gains, using LinkedIn's organization follower statistics API. Availability depends on LinkedIn's permission and organization access restrictions; arbitrary competitor access is not guaranteed. The ingest runner owns scheduling and mapping. |
+| LNK5-2 | Implemented: the registered tool reads LinkedIn and returns facts; it does not publish events, use Service Bus, or write to the Mind. The Azure host has no Service Bus trigger or provisioned queue. |
+| LNK5-3 | Implemented: only the fact tool is registered. Token introspection requires an active token whose only scope is `r_organization_social`; write-scoped or unverifiable tokens are rejected. The operator provisions the token outside the server. |
+| LNK5-4 | Implemented for returned follower facts: organization URN, metric, integer or null value, count unit, and source interval start and exclusive end in UTC. Records without a matching source ID or valid interval are omitted. |
+| LNK5-5 | Implemented: project dependencies do not include `aos-client-sdk`, `aos-dispatcher`, or `realm-of-agents`. |
+| V-LNK5-1 | Covered by MCP and Azure dispatch tests using a mocked LinkedIn client. |
+| V-LNK5-2 | Covered by a test of the actual MCP tool list. |
 
-## Technology Stack
+## Tool contract
 
-| Component | Technology |
-|-----------|-----------|
-| Runtime | Python 3.10+ |
-| App framework | `aos-client-sdk[azure]` — `AOSApp` / `WorkflowRequest` |
-| Hosting | Azure Functions (provisioned by SDK) |
-| Messaging | Azure Service Bus (provisioned by SDK) |
-| Tests | `pytest` + `pytest-asyncio` |
-| Linter | `pylint` |
-| Build / deploy | `azure.yaml` (Azure Developer CLI) |
+`get_organization_follower_facts(organization_urn, start, end)` accepts a
+LinkedIn organization URN and an increasing range of Unix milliseconds.
+Each returned fact identifies an organic or paid follower gain for a daily
+interval. `observed_at` is the exclusive interval end reported by LinkedIn, not the
+ingestion time. Invalid numeric values become null; records without usable
+provenance are not returned. LinkedIn may deny access or return no records.
 
-## Directory Structure
-
-```
-business-infinity/
-├── src/
-│   └── business_infinity/
-│       ├── __init__.py
-│       └── workflows.py       # @app.workflow decorators — all business logic lives here
-├── tests/
-│   └── test_workflows.py      # pytest unit tests
-├── function_app.py            # Azure Functions entry point: app.get_functions()
-├── pyproject.toml             # Build config, dependencies, pytest settings
-└── azure.yaml                 # Azure Developer CLI deployment config
-```
-
-## Core Patterns
-
-### Workflow Definition
-
-```python
-from aos_client import AOSApp, WorkflowRequest
-
-app = AOSApp(name="business-infinity")
-
-@app.workflow("workflow-name")
-async def my_workflow(request: WorkflowRequest) -> dict:
-    agents = await request.client.list_agents()
-    status = await request.client.start_orchestration(
-        agent_ids=[a.agent_id for a in agents],
-        purpose="Describe the perpetual goal",
-        context=request.body,
-    )
-    return {"orchestration_id": status.orchestration_id, "status": status.status.value}
-```
-
-### Perpetual Orchestrations
-
-All orchestrations are **perpetual and purpose-driven** — agents work toward the purpose indefinitely. There is no finite completion.
-
-```python
-status = await request.client.start_orchestration(
-    agent_ids=agent_ids,
-    purpose="Drive strategic review and continuous organisational improvement",
-    purpose_scope="C-suite strategic alignment and cross-functional coordination",
-    context=request.body,
-)
-```
-
-### C-Suite Agent Selection
-
-```python
-# Prefer explicit IDs; fall back to type-based selection
-all_agents = await client.list_agents()
-by_id = {a.agent_id: a for a in all_agents}
-selected = [by_id[aid] for aid in C_SUITE_AGENT_IDS if aid in by_id]
-```
-
-## Testing Workflow
+## Validation
 
 ```bash
-# Install dev dependencies
-pip install -e ".[dev]"
-
-# Run all tests
-pytest tests/ -v
-
-# Lint
-pylint src/business_infinity/
-
-# Specific test
-pytest tests/test_workflows.py -v -k "test_workflows_registered"
+pytest tests/test_fact_source.py -v
+ruff check linkedin_mcp_server/tools/facts.py tests/test_fact_source.py
 ```
 
-**CI**: GitHub Actions runs `pytest` across Python 3.10, 3.11, and 3.12 on every push/PR to `main`.
-
-→ **CI workflow**: `.github/workflows/ci.yml`
-
-## Related Repositories
-
-| Repository | Role |
-|-----------|------|
-| [aos-client-sdk](https://github.com/ASISaga/aos-client-sdk) | Client SDK & App Framework |
-| [aos-dispatcher](https://github.com/ASISaga/aos-dispatcher) | AOS Orchestration API |
-| [aos-realm-of-agents](https://github.com/ASISaga/aos-realm-of-agents) | Agent catalog (C-suite) |
-| [aos-kernel](https://github.com/ASISaga/aos-kernel) | OS kernel |
-
-## Key Design Principles
-
-1. **Zero boilerplate** — No Azure Functions scaffolding in this repo
-2. **Purpose-driven** — Orchestrations are perpetual; describe *why*, not *how*
-3. **SDK-delegated** — All infrastructure concerns belong to `aos-client-sdk`
-4. **Business-only** — Only business logic lives here; no agent internals
+Tests mock the LinkedIn API and do not establish that a real tenant has the
+necessary permissions. LinkedIn's token introspection and follower statistics
+endpoints must be available to the provisioned application.
 
 ## References
 
-→ **Agent framework**: `.github/specs/agent-intelligence-framework.md`  
-→ **Conventional tools**: `.github/docs/conventional-tools.md`  
-→ **Python coding standards**: `.github/instructions/python.instructions.md`  
-→ **Azure Functions patterns**: `.github/instructions/azure-functions.instructions.md`
+- [Fact source requirements](fact-source.md)
+- [LinkedIn permissions setup](../../LINKEDIN_PERMISSIONS_SETUP.md)
+- [Agent framework](agent-intelligence-framework.md)
