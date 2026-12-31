@@ -1,5 +1,16 @@
 # LinkedIn MCP Server (Official API)
 
+> [!IMPORTANT]
+> The active server is now a **read-only fact source**. Its only MCP tool is
+> `get_organization_follower_facts(organization_urn, start, end)`, where the
+> times are Unix milliseconds. Provision an active token with only
+> `r_organization_social`, plus `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`,
+> and `LINKEDIN_ACCESS_TOKEN`. LinkedIn may restrict organization access.
+> OAuth, profile, posting, job, and company-management tools described below are
+> historical and are not exposed. See
+> [the repository specification](.github/specs/repository.md) for the current
+> contract. The Azure host has no Service Bus trigger.
+
 <p align="left">
   <a href="https://github.com/stickerdaniel/linkedin-mcp-server/actions/workflows/ci.yml" target="_blank"><img src="https://github.com/stickerdaniel/linkedin-mcp-server/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI Status"></a>
   <a href="https://github.com/stickerdaniel/linkedin-mcp-server/actions/workflows/release.yml" target="_blank"><img src="https://github.com/stickerdaniel/linkedin-mcp-server/actions/workflows/release.yml/badge.svg?branch=main" alt="Release"></a>

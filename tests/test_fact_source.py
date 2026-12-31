@@ -34,7 +34,7 @@ def api(monkeypatch: pytest.MonkeyPatch) -> Mock:
             {
                 "organizationalEntity": URN,
                 "timeRange": {"start": START, "end": END},
-                "followerCounts": {"organicFollowerCount": 12, "paidFollowerCount": 3},
+                "followerGains": {"organicFollowerGain": 12, "paidFollowerGain": 3},
             }
         ],
     )
@@ -52,8 +52,13 @@ async def test_lnk5_1_typed_market_facts_over_mcp(api: Mock) -> None:
     payload = json.loads(result.content[0].text)
     assert [fact["value"] for fact in payload] == [12, 3]
     assert all(fact["source_id"] == URN and fact["unit"] == "count" for fact in payload)
+    assert all(fact["interval_start"] == "2024-01-01T00:00:00Z" for fact in payload)
     assert all(fact["observed_at"] == "2024-01-02T00:00:00Z" for fact in payload)
     api.get_restli_client.return_value.finder.assert_called_once()
+    query = api.get_restli_client.return_value.finder.call_args.kwargs["query_params"]
+    assert query["timeIntervals.timeRange.start"] == START
+    assert query["timeIntervals.timeRange.end"] == END
+    assert query["timeIntervals.timeGranularityType"] == "DAY"
 
 
 @pytest.mark.asyncio
@@ -91,23 +96,44 @@ def test_lnk5_3_rejects_non_read_only_credentials(api: Mock, scope: str | None) 
 
 def test_lnk5_4_missing_numbers_and_unverifiable_records(api: Mock) -> None:
     records = api.get_restli_client.return_value.finder.return_value.elements
-    records[0]["followerCounts"] = {
-        "organicFollowerCount": "12",
-        "paidFollowerCount": True,
+    records[0]["followerGains"] = {
+        "organicFollowerGain": "12",
+        "paidFollowerGain": True,
     }
     records.append(
-        {"organizationalEntity": URN, "followerCounts": {"organicFollowerCount": 1}}
+        {"organizationalEntity": URN, "followerGains": {"organicFollowerGain": 1}}
     )
     records.append(
         {
             "organizationalEntity": "urn:li:organization:999",
             "timeRange": {"end": END},
-            "followerCounts": {},
+            "followerGains": {},
         }
     )
     result = facts._read_follower_facts(URN, START, END)
     assert [fact.value for fact in result] == [None, None]
     assert len(result) == 2
+
+
+def test_follower_facts_fetch_all_reported_pages(api: Mock) -> None:
+    finder = api.get_restli_client.return_value.finder
+    record = finder.return_value.elements[0]
+    finder.side_effect = [
+        SimpleNamespace(
+            status_code=200, elements=[record], paging=SimpleNamespace(total=2)
+        ),
+        SimpleNamespace(
+            status_code=200,
+            elements=[{**record, "followerGains": {"organicFollowerGain": -1}}],
+            paging=SimpleNamespace(total=2),
+        ),
+    ]
+    result = facts._read_follower_facts(URN, START, END)
+    assert [fact.value for fact in result] == [12, 3, -1, None]
+    assert [call.kwargs["query_params"]["start"] for call in finder.call_args_list] == [
+        0,
+        1,
+    ]
 
 
 def test_lnk5_5_no_retired_dependencies() -> None:

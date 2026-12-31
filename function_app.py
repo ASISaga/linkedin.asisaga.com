@@ -53,7 +53,9 @@ def _get_server():
     """Return the MCP server, initialising it on first call (lazy singleton)."""
     global _mcp_server
     if _mcp_server is None:
-        configure_logging(os.getenv("LINKEDIN_MCP_LOG_LEVEL", "WARNING"), json_format=True)
+        configure_logging(
+            os.getenv("LINKEDIN_MCP_LOG_LEVEL", "WARNING"), json_format=True
+        )
         _mcp_server = create_linkedin_mcp_server()
         logging.info("MCP server initialised for Azure Functions Flex Consumption")
     return _mcp_server

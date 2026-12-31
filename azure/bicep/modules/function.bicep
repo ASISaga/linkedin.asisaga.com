@@ -39,11 +39,7 @@ param maxInstances int = 100
 @description('Instance memory in MB (512 | 1024 | 2048 | 4096).')
 param instanceMemoryMb int = 2048
 
-@description(
-  'Concurrent HTTP requests per instance before scaling out. '
-  'Lower values (4-8) favour responsiveness; higher (16-32) favour throughput. '
-  'Default 16 balances MCP workloads that are primarily I/O-bound.'
-)
+@description('Concurrent HTTP requests per instance before scaling out.')
 param httpConcurrencyPerInstance int = 16
 
 @description('LinkedIn OAuth client ID.')

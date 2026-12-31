@@ -74,16 +74,7 @@ def print_claude_config() -> None:
         env_vars["LINKEDIN_ACCESS_TOKEN"] = "optional_direct_access_token"
 
     # Updated tool list for official API
-    required_tools = [
-        "get_current_user_profile",
-        "get_oauth_authorization_url",
-        "exchange_oauth_code",
-        "get_token_info",
-        "search_companies",
-        "get_managed_companies",
-        "search_job_postings",
-        "get_authentication_status",
-    ]
+    required_tools = ["get_organization_follower_facts"]
 
     config_json: Dict[str, Any] = {
         "mcpServers": {
