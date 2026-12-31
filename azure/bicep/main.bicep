@@ -5,10 +5,9 @@
 // Resources provisioned
 // ---------------------
 //   Storage account          - function state + Flex Consumption deployment package
-//   Service Bus namespace    - async MCP request queue
 //   Log Analytics workspace  - centralised logs
 //   Application Insights     - telemetry + live metrics
-//   Function app             - Flex Consumption (scale-to-zero, HTTP + SB triggers)
+//   Function app             - Flex Consumption (scale-to-zero, HTTP trigger)
 
 targetScope = 'resourceGroup'
 
@@ -32,9 +31,6 @@ param maxInstances int = 100
 @description('Memory per instance in MB (Flex Consumption: 512, 1024, 2048, 4096).')
 @allowed([512, 1024, 2048, 4096])
 param instanceMemoryMb int = 2048
-
-@description('Service Bus queue name for async MCP requests.')
-param serviceBusQueueName string = 'mcp-requests'
 
 @description('LinkedIn OAuth client ID.')
 @secure()
@@ -71,16 +67,6 @@ module storage 'modules/storage.bicep' = {
   }
 }
 
-module serviceBus 'modules/service_bus.bicep' = {
-  name: 'serviceBus'
-  params: {
-    appName: appName
-    location: location
-    queueName: serviceBusQueueName
-    tags: tags
-  }
-}
-
 module monitoring 'modules/monitoring.bicep' = {
   name: 'monitoring'
   params: {
@@ -100,15 +86,13 @@ module functionApp 'modules/function.bicep' = {
     storageConnectionString: storage.outputs.connectionString
     deploymentContainerUrl: storage.outputs.deploymentContainerUrl
     appInsightsConnectionString: monitoring.outputs.appInsightsConnectionString
-    serviceBusConnectionString: serviceBus.outputs.connectionString
-    serviceBusQueueName: serviceBusQueueName
     maxInstances: maxInstances
     instanceMemoryMb: instanceMemoryMb
     linkedInClientId: linkedInClientId
     linkedInClientSecret: linkedInClientSecret
     linkedInAccessToken: linkedInAccessToken
   }
-  dependsOn: [storage, serviceBus, monitoring]
+  dependsOn: [storage, monitoring]
 }
 
 // ---------------------------------------------------------------------------
@@ -123,9 +107,6 @@ output mcpEndpoint string = 'https://${functionApp.outputs.defaultHostname}/api/
 
 @description('Health check endpoint.')
 output healthEndpoint string = 'https://${functionApp.outputs.defaultHostname}/api/health'
-
-@description('Service Bus queue for async requests.')
-output serviceBusQueue string = serviceBus.outputs.queueName
 
 @description('Application Insights name for monitoring.')
 output appInsightsName string = monitoring.outputs.appInsightsName

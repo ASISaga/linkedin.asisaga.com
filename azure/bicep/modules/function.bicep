@@ -4,7 +4,6 @@
 // Key Flex Consumption characteristics provisioned here:
 //   - Scale-to-zero by default (0 idle instances, wake on trigger)
 //   - HTTP trigger wakes the app on incoming MCP requests
-//   - Service Bus trigger wakes the app on queue messages
 //   - System-assigned managed identity (principle of least privilege)
 //   - Deployment via blob-stored ZIP package (Flex Consumption requirement)
 //
@@ -33,13 +32,6 @@ param deploymentContainerUrl string
 @description('Application Insights connection string.')
 @secure()
 param appInsightsConnectionString string
-
-@description('Service Bus connection string.')
-@secure()
-param serviceBusConnectionString string
-
-@description('Service Bus queue name.')
-param serviceBusQueueName string = 'mcp-requests'
 
 @description('Maximum concurrent function instances.')
 param maxInstances int = 100
@@ -129,15 +121,6 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
         {
           name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
           value: appInsightsConnectionString
-        }
-        // --- Service Bus trigger ---
-        {
-          name: 'SERVICE_BUS_CONNECTION_STRING'
-          value: serviceBusConnectionString
-        }
-        {
-          name: 'SERVICE_BUS_QUEUE_NAME'
-          value: serviceBusQueueName
         }
         // --- LinkedIn OAuth ---
         {

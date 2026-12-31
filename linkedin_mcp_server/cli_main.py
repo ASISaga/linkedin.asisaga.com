@@ -26,7 +26,7 @@ from linkedin_mcp_server.cli import (
 from linkedin_mcp_server.config import get_config
 from linkedin_mcp_server.exceptions import ConfigurationError
 from linkedin_mcp_server.logging_config import configure_logging
-from linkedin_mcp_server.server import create_mcp_server
+from linkedin_mcp_server.server import create_linkedin_mcp_server
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 
@@ -205,12 +205,12 @@ def main() -> None:
             print_claude_config()
 
         # Create and run the MCP server
-        mcp = create_mcp_server()
+        mcp = create_linkedin_mcp_server()
 
         # Start server
         print(f"\n🚀 Running LinkedIn MCP server ({transport.upper()} mode)...")
         print(
-            "📱 Available tools: OAuth authentication, profile access, company management"
+            "📱 Available tools: read-only organization follower facts"
         )
 
         if transport == "streamable-http":

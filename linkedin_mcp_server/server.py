@@ -17,22 +17,14 @@ import logging
 from fastmcp import FastMCP
 
 from mcp_platform.server import create_mcp_server
-from linkedin_mcp_server.tools.auth import register_auth_tools
-from linkedin_mcp_server.tools.company import register_company_tools
-from linkedin_mcp_server.tools.job import register_job_tools
-from linkedin_mcp_server.tools.person import register_person_tools
-from linkedin_mcp_server.tools.social import register_social_tools
+from linkedin_mcp_server.tools.facts import register_fact_tools
 
 logger = logging.getLogger(__name__)
 
 #: Ordered list of tool registrars for the LinkedIn MCP server.
 #: Add or remove registrars here to include/exclude capability groups.
 _LINKEDIN_TOOL_REGISTRARS = [
-    register_person_tools,
-    register_company_tools,
-    register_job_tools,
-    register_social_tools,
-    register_auth_tools,
+    register_fact_tools,
 ]
 
 

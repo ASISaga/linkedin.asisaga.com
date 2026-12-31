@@ -13,7 +13,6 @@ from typing import Optional, Dict, Any
 from linkedin_api.clients.auth.client import AuthClient
 from linkedin_api.clients.restli.client import RestliClient
 
-from linkedin_mcp_server.config import get_config
 from linkedin_mcp_server.exceptions import AuthenticationError
 
 logger = logging.getLogger(__name__)
@@ -26,8 +25,6 @@ class LinkedInOAuthManager:
 
     def __init__(self):
         """Initialize OAuth manager with configuration."""
-        self.config = get_config()
-
         # OAuth credentials from environment
         self.client_id = os.getenv("LINKEDIN_CLIENT_ID")
         self.client_secret = os.getenv("LINKEDIN_CLIENT_SECRET")
